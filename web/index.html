@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SignOff — session-signed settlement</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#121922; --panel2:#0f1620; --line:#1f2a37;
+    --text:#e6edf3; --muted:#8b9bb0; --accent:#4ade80; --accent2:#38bdf8;
+    --warn:#fbbf24; --bad:#f87171; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:16px 22px;border-bottom:1px solid var(--line);background:var(--panel2)}
+  header h1{font-size:16px;margin:0;letter-spacing:.2px}
+  header .tag{font-size:11px;color:var(--muted);border:1px solid var(--line);padding:2px 8px;border-radius:999px}
+  .chain{margin-left:auto;font:11px/1.4 var(--mono);color:var(--muted);text-align:right}
+  main{display:grid;grid-template-columns:280px 1fr 380px;gap:0;height:calc(100vh - 65px)}
+  section{padding:18px;overflow:auto;border-right:1px solid var(--line)}
+  section:last-child{border-right:none}
+  h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+  .kv{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0}
+  .kv span:first-child{color:var(--muted)}
+  .mono{font-family:var(--mono);font-size:11px}
+  button{cursor:pointer;border-radius:8px;border:1px solid var(--line);background:#182231;color:var(--text);padding:8px 12px;font-size:13px}
+  button:hover{border-color:#2f3f52}
+  button.primary{background:var(--accent);color:#04140a;border-color:transparent;font-weight:600}
+  button.secondary{background:transparent}
+  button.ghost{background:transparent;padding:5px 9px;font-size:12px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  input{background:#0d141d;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 9px;width:100%;font-size:13px}
+  label{font-size:11px;color:var(--muted);display:block;margin:8px 0 4px}
+  .row{display:flex;gap:8px;align-items:center}
+  .session{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--panel)}
+  .session.settled{border-color:#1d4b32;background:#0f1a14}
+  .session.attested{border-color:#1e3a4d;background:#0e1720}
+  .session h3{margin:0 0 6px;font-size:13px;font-family:var(--mono)}
+  .chip{font-size:10px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .chip.ok{color:var(--accent);border-color:#1d4b32}
+  .chip.info{color:var(--accent2);border-color:#1e3a4d}
+  .chip.warn{color:var(--warn);border-color:#4a3a12}
+  .chip.bad{color:var(--bad);border-color:#4a1c1c}
+  .spacer{flex:1}
+  .log{font:11px/1.6 var(--mono);color:var(--muted)}
+  .log .l{border-bottom:1px dashed #16202c;padding:5px 0;display:flex;gap:8px}
+  .log .a{color:var(--accent2);min-width:96px}
+  .log .s{min-width:120px}
+  .log .d{flex:1;color:#b9c6d6;word-break:break-word}
+  .log .ok{color:var(--accent)} .log .blocked{color:var(--warn)} .log .unexpected{color:var(--bad)}
+  .banner{border-left:3px solid var(--warn);background:#1a1509;color:#f2e2b8;padding:10px 12px;border-radius:6px;font-size:12px;margin-bottom:14px}
+  .hint{font-size:11px;color:var(--muted);margin-top:6px}
+  a{color:var(--accent2);text-decoration:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>SignOff</h1>
+  <span class="tag">clinical sign-off = payment approval</span>
+  <span class="tag" id="modeTag">HSP: —</span>
+  <span class="tag" id="ledgerTag">ledger: —</span>
+  <div class="chain" id="chainInfo"></div>
+</header>
+
+<main>
+  <!-- left: terms + guardrails -->
+  <section>
+    <h2>1 · Settlement terms</h2>
+    <div class="card">
+      <div class="kv"><span>Payer (clinic agent)</span><span class="mono" id="clinicAddr">—</span></div>
+      <div class="kv"><span>Payee (expert agent)</span><span class="mono" id="expertAddr">—</span></div>
+      <div class="kv"><span>Per-session cap</span><span id="capVal">—</span></div>
+      <div class="kv"><span>Valid until</span><span id="validVal">—</span></div>
+      <div class="kv"><span>Status</span><span id="termsStatus">—</span></div>
+    </div>
+    <label>Session rate (USDC)</label>
+    <input id="rate" type="number" value="45" min="1" step="1" />
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="btnTerms">Commit terms on-chain</button>
+    </div>
+    <p class="hint">The clinic agent commits a per-session cap and window. The contract will not pay past it.</p>
+
+    <h2 style="margin-top:22px">Guardrails (try to break it)</h2>
+    <div class="card">
+      <button class="ghost" data-case="over_rate">Settle above the cap</button>
+      <button class="ghost" data-case="duplicate">Settle the same session twice</button>
+      <button class="ghost" data-case="no_evidence">Settle without evidence</button>
+      <div id="guardOut" class="hint">Each attempt is rejected by the contract itself.</div>
+    </div>
+  </section>
+
+  <!-- middle: sessions -->
+  <section>
+    <h2>2 · Sessions</h2>
+    <div class="banner" id="banner" style="display:none"></div>
+    <div class="row" style="margin-bottom:12px">
+      <input id="sessionId" placeholder="SES-2026-11-25-0900" />
+      <button id="btnAdd" class="secondary" style="white-space:nowrap">Add session</button>
+    </div>
+    <div id="sessions"></div>
+    <p class="hint">Expert agent attests with an evidence hash (no patient data on chain). The human signs once per settled session.</p>
+  </section>
+
+  <!-- right: audit trail -->
+  <section>
+    <h2>3 · Audit trail</h2>
+    <div class="log" id="log"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const fmtUsd = (v) => (v ?? 0).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2}) + " USDC";
+const short = (s, n=10) => !s ? "—" : (s.length > n*2 ? s.slice(0, n) + "…" + s.slice(-4) : s);
+let SESSIONS = [];
+
+async function api(path, body){
+  const res = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)} : {});
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(data.detail || res.statusText);
+  return data;
+}
+
+function banner(msg, kind="warn"){
+  const el = $("banner"); el.style.display = msg ? "block" : "none"; el.textContent = msg || "";
+}
+
+async function refresh(){
+  const s = await api("/api/state");
+  $("modeTag").textContent = "HSP: " + (s.hsp.mode === "mock" ? "mock (no network)" : (s.hsp.network || "live"));
+  $("ledgerTag").textContent = "ledger: " + (s.chain.kind === "hsk" ? "HSK Chain " + s.chain.chain_id : "local EVM");
+  $("chainInfo").innerHTML = `contract ${short(s.chain.ledger,10)}<br>${s.chain.kind === "hsk" ? `<a href="${s.chain.explorer}/address/${s.chain.ledger}" target="_blank">view on explorer ↗</a>` : "in-process chain"}`;
+  $("clinicAddr").textContent = short(s.chain.clinic);
+  $("expertAddr").textContent = short(s.chain.expert);
+  $("capVal").textContent = s.terms.rate_usd ? fmtUsd(s.terms.rate_usd) : "—";
+  $("validVal").textContent = s.terms.valid_until ? new Date(s.terms.valid_until*1000).toLocaleDateString() : "—";
+  $("termsStatus").innerHTML = s.terms.open ? '<span class="chip ok">open</span>' : '<span class="chip">not committed</span>';
+  $("btnTerms").disabled = s.terms.open;
+
+  SESSIONS = s.sessions || [];
+  renderSessions();
+
+  const log = $("log");
+  log.innerHTML = (s.events || []).slice().reverse().map(e => {
+    const cls = e.status === "ok" ? "ok" : e.status === "blocked" ? "blocked" : (e.status||"").includes("unexpected") ? "unexpected" : "";
+    return `<div class="l"><span class="a">${e.actor}</span><span class="s ${cls}">${e.action}<br><small>${e.status}</small></span><span class="d">${e.detail||""}${e.tx?`<br><span class="mono">${short(e.tx,8)}</span>`:""}</span></div>`;
+  }).join("");
+}
+
+function renderSessions(){
+  const host = $("sessions");
+  if(!SESSIONS.length){ host.innerHTML = `<div class="card" style="color:var(--muted)">No sessions yet — add one, attest it, then settle.</div>`; return; }
+  host.innerHTML = SESSIONS.map(s => {
+    const cls = s.status;
+    const chip = s.status === "settled" ? '<span class="chip ok">settled</span>' :
+                 s.status === "attested" ? '<span class="chip info">attested</span>' :
+                 '<span class="chip">scheduled</span>';
+    const hsp = s.hsp_status ? `<span class="chip ${s.hsp_status==="payment-finalized"?"ok":"warn"}">${s.hsp_status}</span>` : "";
+    const actions = [
+      s.status === "scheduled" ? `<button class="ghost" onclick="attest('${s.label}')">Attest session</button>` : "",
+      s.status === "attested" ? `<button class="primary" style="padding:6px 10px;font-size:12px" onclick="pay('${s.label}')">Sign &amp; settle</button>` : "",
+    ].join(" ");
+    return `<div class="session ${cls}">
+      <div class="row"><h3>${s.label}</h3><span class="spacer"></span>${chip} ${hsp}</div>
+      <div class="kv"><span>Expert</span><span>${s.expert}</span></div>
+      <div class="kv"><span>Amount</span><span>${fmtUsd(s.amount_usd)}</span></div>
+      <div class="kv"><span>Evidence</span><span class="mono">${short(s.evidence_hash,8)}</span></div>
+      ${s.flow_id?`<div class="kv"><span>HSP flow</span><span class="mono">${short(s.flow_id,8)}</span></div>`:""}
+      <div class="row" style="margin-top:8px">${actions}</div>
+    </div>`;
+  }).join("");
+}
+
+window.attest = async (label) => {
+  try { banner(""); await api("/api/attest", {session_id: label}); await refresh(); }
+  catch(e){ banner("Attest failed: " + e.message); }
+};
+window.pay = async (label) => {
+  banner("Running HSP: create_order → prepare_payment → wallet signature → finalize → submit → poll → record settlement…");
+  try { const r = await api("/api/pay", {session_id: label});
+    banner(r.settled ? `Settled ${fmtUsd(r.amount_raw/1e6)} — receipt recorded on chain.` : `Payment status: ${r.status} — ${r.message}`, r.settled ? "ok" : "warn");
+    await refresh();
+  } catch(e){ banner("Payment stopped: " + e.message); }
+};
+
+$("btnTerms").onclick = async () => {
+  try { await api("/api/terms", {rate_usd: parseFloat($("rate").value) || 45, days: 30}); await refresh(); }
+  catch(e){ banner("Could not commit terms: " + e.message); }
+};
+$("btnAdd").onclick = async () => {
+  const v = $("sessionId").value.trim(); if(!v) return;
+  const r = await api("/api/state");
+  // sessions are created on attest; keep a local placeholder so the button appears
+  if(!SESSIONS.find(s=>s.label===v)){ SESSIONS.push({label:v, expert:"Dr. Kim (expert network)", status:"scheduled", amount_usd:r.terms.rate_usd, evidence_hash:""}); renderSessions(); }
+  $("sessionId").value = "";
+};
+document.querySelectorAll("[data-case]").forEach(b => b.onclick = async () => {
+  try{ const r = await api("/api/negative", {case: b.dataset.case});
+    $("guardOut").innerHTML = r.blocked ? `<span class="chip bad">blocked</span> <span class="mono">${r.reason}</span>` : `<span class="chip warn">passed?!</span> ${r.reason}`;
+    await refresh();
+  }catch(e){ $("guardOut").textContent = "error: " + e.message; }
+});
+
+refresh().catch(e => banner("Cannot load state: " + e.message));
+</script>
+</body>
+</html>

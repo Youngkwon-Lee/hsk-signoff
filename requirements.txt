@@ -1,0 +1,7 @@
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+web3==8.0.0
+eth-account==0.14.0
+httpx==0.28.1
+py-solc-x==2.1.0
+eth-tester[py-evm]==0.14.0b1
