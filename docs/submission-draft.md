@@ -1,7 +1,7 @@
 # DoraHacks BUIDL submission draft — SignOff
 
-> 작성 2026-11-25. 제출 전 채울 자리: `REPO_URL`, `VIDEO_URL`, `LEDGER_MAINNET`, `DEMO_URL`.
-> 제출 마감 2026-12-03 13:00 KST. 팀 표기(HSP `merchant_name`)와 프로젝트명은 **SignOff**로 통일.
+> Draft for the DoraHacks BUIDL form. Fill before submitting: `VIDEO_URL`, `LEDGER_MAINNET`, `DEMO_URL`.
+> Submission deadline 2026-12-03 13:00 KST. Team name (HSP `merchant_name`) and project name are **SignOff**.
 
 ## Basics
 
@@ -11,7 +11,7 @@
 | Track | Agent Payments & A2A Settlement (HSP) |
 | Tagline | Clinical sign-off is the payment approval: per-session settlement between a clinic agent and an expert agent on HSK Chain. |
 | Team | SignOff (solo, Seoul) |
-| Repo | `REPO_URL` |
+| Repo | https://github.com/Youngkwon-Lee/hsk-signoff |
 | Demo video | `VIDEO_URL` (2–3 min) |
 | Contracts (HSK Chain mainnet 177) | `SessionLedger` = `LEDGER_MAINNET` |
 | Live console | `DEMO_URL` (or local run instructions in README) |
