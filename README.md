@@ -1,7 +1,5 @@
 # SignOff — clinical sign-off is the payment approval
 
-[![ci](https://github.com/Youngkwon-Lee/hsk-signoff/actions/workflows/ci.yml/badge.svg)](https://github.com/Youngkwon-Lee/hsk-signoff/actions/workflows/ci.yml)
-
 Session-scoped A2A settlement for an expert network, built for **HSK Chain Horizon Hackathon · Seoul, Track 2 (Agent Payments & A2A Settlement)**.
 
 A clinic agent commits a per-session budget on HSK Chain. An expert agent attests that a session happened (evidence hash only — no patient data). The therapist then signs **one** thing: the HSP EIP-712 payment authorization, which doubles as the clinical sign-off. HSP moves the money, and the payer agent writes the settlement receipt back to the ledger only after HSP reaches `payment-finalized`.
@@ -44,6 +42,7 @@ signoff/app.py + web/index.html demo console
 tests/test_contract.py          contract guardrails (eth-tester)
 tests/test_flow.py              end-to-end settlement over mock HSP
 tests/test_app.py               HTTP smoke test of the console
+scripts/check.sh               compile + all three suites in one command
 docs/demo-script.md             5-minute demo script
 docs/submission-draft.md        DoraHacks submission text
 docs/hsp-allowlist-request.md   the message sent to HSP Operations (IP allowlist)
@@ -62,6 +61,12 @@ python3 tests/test_contract.py
 
 # full settlement flow against the mock HSP MCP
 HSP_MODE=live HSP_MCP_URL=asgi://mock python3 tests/test_flow.py
+
+# console HTTP smoke test
+python3 tests/test_app.py
+
+# or all three in one go
+scripts/check.sh
 
 # demo console -> http://127.0.0.1:8080
 HSP_MODE=live HSP_MCP_URL=asgi://mock uvicorn signoff.app:app --port 8080
@@ -138,7 +143,8 @@ digest the expert agent signs off-chain; only the digest reaches the chain.
 - Contract compiles (solc 0.8.24, 27 ABI entries, 3,584 B runtime) and passes 11 guardrail checks on an in-process EVM.
 - Full settlement flow (terms → attest → HSP order → signature → finalize → submit → poll → record) passes against the mock MCP; audit trail captured.
 - Console serves and drives the same flow over HTTP.
-- CI runs all three suites on every push (`.github/workflows/ci.yml`).
+- `scripts/check.sh` runs the three suites in order (compile → guardrails → flow → console).
+- All of the above was re-run from a clean clone of this repository on 2026-11-26.
 - Blocked on: HSP QA IP allowlist (403 today), HSK mainnet gas for the ledger deploy.
 
 ## Demo Day material
